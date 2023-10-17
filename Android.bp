@@ -121,8 +121,6 @@ cc_library {
 
 cc_defaults {
     name: "libboot_control_rockchip_defaults",
-    vendor: true,
-    recovery_available: true,
     relative_install_path: "hw",
 
     cflags: [
