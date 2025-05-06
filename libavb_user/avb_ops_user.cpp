@@ -35,6 +35,8 @@
 #include <unistd.h>
 
 #include <cutils/properties.h>
+#include <android-base/properties.h>
+#include <android-base/logging.h>
 //#include <fs_mgr.h>
 #include <fstab/fstab.h>
 
@@ -184,6 +186,10 @@ out:
   return ret;
 }
 
+static bool isRockchipMosDevice() {
+    return android::base::GetBoolProperty("ro.rockchip.vehicle.mos", false);
+}
+
 static AvbIOResult write_to_partition(AvbOps* ops,
                                       const char* partition,
                                       int64_t offset,
@@ -229,6 +235,47 @@ out:
       avb_error("Error closing file descriptor.\n");
     }
   }
+
+  if (isRockchipMosDevice() && strcmp(partition, "misc") == 0) {
+    std::string ram_misc = "/sys/devices/platform/rockchip-amp/reboot/misc_ab";
+    LOG(ERROR) << "write_to_partition try to write " << ram_misc;
+    LOG(ERROR) << "write_to_partition: partition=" << partition << " num_bytes=" << num_bytes << " offset=" << offset << " buffer="<< buffer;
+    fd = open(ram_misc.c_str(), O_WRONLY);
+    if (fd == -1) {
+      LOG(ERROR) << "write_to_partition error opening " << ram_misc;
+      ret = AVB_IO_RESULT_ERROR_IO;
+      goto out1;
+    }
+
+    where = lseek(fd, offset, SEEK_SET);
+    if (where == -1) {
+      LOG(ERROR) << "write_to_partition Error seeking to offset.";
+      ret = AVB_IO_RESULT_ERROR_IO;
+      goto out1;
+    }
+    if (where != offset) {
+      LOG(ERROR) << "write_to_partition Error seeking to offset.";
+      ret = AVB_IO_RESULT_ERROR_RANGE_OUTSIDE_PARTITION;
+      goto out1;
+    }
+
+    /* On Linux, we never get partial writes on block devices. */
+    num_written = write(fd, buffer, num_bytes);
+    if (num_written == -1) {
+      LOG(ERROR) << "write_to_partition Error writing data.";
+      ret = AVB_IO_RESULT_ERROR_IO;
+      goto out1;
+    }
+
+    ret = AVB_IO_RESULT_OK;
+out1:
+    if (fd != -1) {
+      if (close(fd) != 0) {
+        avb_error("Error closing file descriptor.\n");
+      }
+    }
+  }
+
   return ret;
 }
 
